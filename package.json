@@ -1,0 +1,33 @@
+{
+  "name": "jarvis-ollama",
+  "version": "1.0.0",
+  "description": "A sophisticated, locally-run AI assistant powered by Ollama",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "cli": "node jarvis-ollama.js",
+    "voice-test": "node test-voice.js"
+  },
+  "keywords": [
+    "ai",
+    "assistant",
+    "ollama",
+    "jarvis",
+    "nlp",
+    "voice",
+    "local-llm"
+  ],
+  "author": "",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/jarvis-ollama"
+  },
+  "engines": {
+    "node": ">=14.0.0"
+  },
+  "dependencies": {
+    "mic": "^2.1.2",
+    "say": "^0.16.0"
+  }
+}
