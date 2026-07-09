@@ -1,95 +1,93 @@
 /**
- * JARVIS - Web Server
- * Provides HTTP server with web UI and Ollama AI integration
- *
- * Usage:
- *   node server.js
- *
- * Server runs at: http://localhost:3000
- * API Endpoint: POST /ask
- *
- * Environment Variables:
- *   JARVIS_MODEL - Ollama model to use (default: phi3:mini)
- *   OLLAMA_URL   - Ollama server URL (default: http://127.0.0.1:11434)
- *   PORT         - Port to listen on (default: 3000)
+ * JARVIS - Web Server (Refactored)
+ * Provides HTTP server with web UI and Ollama AI integration.
  */
 
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const config = require("./modules/config");
+const memory = require("./modules/memory");
+const ollama = require("./modules/ollama");
 
-// ─────────────────────────────────────────────
-// CONFIGURATION
-// ─────────────────────────────────────────────
-const PORT = process.env.PORT || 3000;
-const MODEL = process.env.JARVIS_MODEL || "phi3:mini";
-const OLLAMA_URL = process.env.OLLAMA_URL || "http://127.0.0.1:11434";
-const MEMORY_FILE = path.join(__dirname, "memory.json");
-const HTML_FILE = path.join(__dirname, "index.html");
-const MAX_HISTORY = 6; // rolling window per session
+// Seed the session memory from disk on startup
+memory.loadFromDisk();
 
-// ─────────────────────────────────────────────
-// CACHE: Serve index.html from memory (non-blocking)
-// ─────────────────────────────────────────────
-let cachedHTML = null;
-try {
-  cachedHTML = fs.readFileSync(HTML_FILE);
-  console.log("✅ index.html cached successfully.");
-} catch (err) {
-  console.error("❌ Failed to load index.html:", err.message);
-  process.exit(1);
-}
+// Helper: Serve static files from the public directory
+function serveStaticFile(reqPath, res) {
+  // Default to index.html if root path is requested
+  const safePath = reqPath === "/" ? "/index.html" : reqPath;
+  const filePath = path.join(config.PUBLIC_DIR, safePath);
 
-// ─────────────────────────────────────────────
-// SESSION STORE: Per-client conversation history
-// Keyed by sessionId sent by the client.
-// Falls back to "default" for backward compatibility.
-// ─────────────────────────────────────────────
-const sessions = {};
-
-// Seed the "default" session from memory.json (legacy support)
-try {
-  const saved = JSON.parse(fs.readFileSync(MEMORY_FILE, "utf-8"));
-  if (Array.isArray(saved) && saved.length > 0) {
-    sessions["default"] = saved;
-    console.log("✅ Loaded previous conversation from memory.json");
+  // Security check: Ensure the file is actually inside the public directory
+  if (!filePath.startsWith(config.PUBLIC_DIR)) {
+    res.writeHead(403, { "Content-Type": "text/plain" });
+    return res.end("Forbidden");
   }
-} catch {
-  sessions["default"] = [];
-}
 
-// ─────────────────────────────────────────────
-// HELPER: Async memory persist (non-blocking)
-// ─────────────────────────────────────────────
-function persistMemory(sessionId, history) {
-  // Only persist the "default" session to disk for backward compatibility.
-  if (sessionId !== "default") return;
-  fs.writeFile(MEMORY_FILE, JSON.stringify(history, null, 2), (err) => {
-    if (err) console.error("⚠️  Failed to persist memory:", err.message);
+  fs.stat(filePath, (err, stats) => {
+    if (err || !stats.isFile()) {
+      res.writeHead(404, { "Content-Type": "text/plain" });
+      return res.end("Not Found");
+    }
+
+    // Determine content type
+    const ext = path.extname(filePath).toLowerCase();
+    let contentType = "text/plain";
+    if (ext === ".html") contentType = "text/html";
+    else if (ext === ".css") contentType = "text/css";
+    else if (ext === ".js") contentType = "text/javascript";
+    else if (ext === ".json") contentType = "application/json";
+    else if (ext === ".png") contentType = "image/png";
+    else if (ext === ".jpg" || ext === ".jpeg") contentType = "image/jpeg";
+    else if (ext === ".ico") contentType = "image/x-icon";
+
+    res.writeHead(200, { "Content-Type": contentType });
+    const stream = fs.createReadStream(filePath);
+    stream.pipe(res);
   });
 }
 
+// Helper: Parse and process [REMEMBER: key | value] tags
+function processMemoryTags(fullReply) {
+  const rememberRegex = /\[REMEMBER:\s*([^|]+?)\s*\|\s*([^\]]+?)\s*\]/gi;
+  let match;
+  while ((match = rememberRegex.exec(fullReply)) !== null) {
+    const key = match[1].trim();
+    const val = match[2].trim();
+    memory.saveFact(key, val);
+  }
+  // Strip tags from the reply before saving to history
+  return fullReply.replace(/\[REMEMBER:.*?\]/gi, "").trim();
+}
+
 // ─────────────────────────────────────────────
-// SERVER
+// SERVER INSTANCE
 // ─────────────────────────────────────────────
 const server = http.createServer(async (req, res) => {
+  const reqUrl = req.url;
+  const reqMethod = req.method;
 
-  // ── Serve UI ──────────────────────────────
-  if (req.method === "GET") {
-    res.writeHead(200, { "Content-Type": "text/html" });
-    return res.end(cachedHTML);
+  // ── Route: API Status ─────────────────────
+  if (reqMethod === "GET" && reqUrl === "/api/status") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify({
+      status: "online",
+      model: ollama.getModel(),
+      ollamaUrl: ollama.getOllamaUrl()
+    }));
   }
 
-  // ── Handle AI request ─────────────────────
-  if (req.method === "POST" && req.url === "/ask") {
+  // ── Route: Handle AI Request ──────────────
+  if (reqMethod === "POST" && reqUrl === "/ask") {
     let body = "";
 
     req.on("data", (chunk) => { body += chunk; });
 
     req.on("end", async () => {
-
-      // ── 1. Parse & validate payload ───────
       let message, sessionId;
+
+      // 1. Parse & validate payload
       try {
         const parsed = JSON.parse(body);
         message = parsed.message;
@@ -104,107 +102,78 @@ const server = http.createServer(async (req, res) => {
         return res.end("Bad Request: Invalid JSON payload.");
       }
 
-      // ── 2. Retrieve / initialise session ──
-      if (!sessions[sessionId]) {
-        sessions[sessionId] = [];
-      }
-      const chatHistory = sessions[sessionId];
-
-      // ── 3. Append user turn & trim ────────
-      chatHistory.push({ role: "user", content: message });
-      while (chatHistory.length > MAX_HISTORY) chatHistory.shift();
-
+      // 2. Append user turn to history
+      const chatHistory = memory.appendToSession(sessionId, "user", message);
       console.log(`[${sessionId}] User: ${message}`);
 
-      // ── 4. Call Ollama ────────────────────
+      // 3. Call Ollama (Streams response directly to client)
       try {
-        console.log(`Sending to Ollama (model: ${MODEL})…`);
+        console.log(`Sending to Ollama (model: ${ollama.getModel()})…`);
+        const fullReply = await ollama.callOllamaStream(chatHistory, res);
 
-        const ollamaRes = await fetch(`${OLLAMA_URL}/api/chat`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            model: MODEL,
-            messages: [
-              {
-                role: "system",
-                content: "You are JARVIS, Tony Stark's sophisticated AI assistant. Be concise, intelligent, and slightly witty."
-              },
-              ...chatHistory
-            ],
-            stream: true,
-            options: {
-              num_predict: 100,
-              temperature: 0.6
-            }
-          })
-        });
+        // Process memory tags and clean up the reply
+        const cleanReply = processMemoryTags(fullReply);
 
-        if (!ollamaRes.ok) {
-          const errText = await ollamaRes.text();
-          console.error("Ollama error:", ollamaRes.status, errText);
-          res.writeHead(502, { "Content-Type": "text/plain" });
-          return res.end(`Ollama returned an error: ${ollamaRes.status}`);
-        }
+        // 4. Append assistant response and persist history
+        memory.appendToSession(sessionId, "assistant", cleanReply);
+        memory.persistMemory(sessionId);
 
-        // ── 5. Stream response to client ──
-        res.writeHead(200, {
-          "Content-Type": "text/plain",
-          "Transfer-Encoding": "chunked"
-        });
-
-        const reader = ollamaRes.body.getReader();
-        const decoder = new TextDecoder();
-        let fullReply = "";
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          const chunk = decoder.decode(value, { stream: true });
-          const lines = chunk.split("\n");
-
-          for (const line of lines) {
-            if (!line.trim()) continue;
-            try {
-              const parsed = JSON.parse(line);
-              if (parsed.message?.content) {
-                const text = parsed.message.content;
-                fullReply += text;
-                res.write(text);
-              }
-            } catch {
-              // Ignore incomplete JSON chunks from the stream
-            }
-          }
-        }
-
-        // ── 6. Append assistant turn & persist ──
-        chatHistory.push({ role: "assistant", content: fullReply });
-        while (chatHistory.length > MAX_HISTORY) chatHistory.shift();
-        persistMemory(sessionId, chatHistory);
-
-        console.log(`[${sessionId}] JARVIS: ${fullReply.substring(0, 80)}…`);
+        console.log(`[${sessionId}] JARVIS: ${cleanReply.substring(0, 80)}…`);
         res.end();
-
       } catch (err) {
-        console.error("SERVER ERROR:", err.message);
+        console.error("SERVER ERROR:", err.message || err);
         if (!res.headersSent) {
-          res.writeHead(500, { "Content-Type": "text/plain" });
+          const statusCode = err.status || 500;
+          res.writeHead(statusCode, { "Content-Type": "text/plain" });
+          res.end("Ollama API Error: " + (err.message || err));
+        } else {
+          res.end();
         }
-        res.end("Internal Server Error: " + err.message);
       }
     });
 
     return;
   }
 
-  // ── 404 for everything else ────────────────
+  // ── Serve Static Assets (HTML, CSS, JS) ───
+  if (reqMethod === "GET") {
+    return serveStaticFile(reqUrl, res);
+  }
+
+  // ── 404 fallback ──────────────────────────
   res.writeHead(404, { "Content-Type": "text/plain" });
   res.end("Not Found");
 });
 
-server.listen(PORT, () => {
-  console.log(`🚀 JARVIS Server running at http://localhost:${PORT}`);
-  console.log(`🧠 Model: ${MODEL}  |  Ollama: ${OLLAMA_URL}`);
+// ─────────────────────────────────────────────
+// BACKGROUND JOBS
+// ─────────────────────────────────────────────
+// Idle session background summarizer (Phase 3)
+setInterval(async () => {
+  const idleTimeLimit = 10 * 60 * 1000; // 10 minutes in milliseconds
+  try {
+    const idleSessions = memory.getIdleSessions(idleTimeLimit);
+
+    for (const sessionId of idleSessions) {
+      const history = memory.getSession(sessionId);
+      if (history.length > 0) {
+        console.log(`⏳ Session [${sessionId}] is idle. Generating summary...`);
+        try {
+          const summary = await ollama.generateSummary(history);
+          memory.saveSummary(summary);
+          memory.clearSession(sessionId); // Reset chat history so next interaction starts clean
+          console.log(`✅ Session [${sessionId}] summarized and cleared.`);
+        } catch (err) {
+          console.error(`⚠️  Failed to summarize session [${sessionId}]:`, err.message || err);
+        }
+      }
+    }
+  } catch (err) {
+    console.error("⚠️ Error in background summarizer loop:", err.message || err);
+  }
+}, 30000); // Check every 30 seconds
+
+server.listen(config.PORT, () => {
+  console.log(`🚀 JARVIS Server running at http://localhost:${config.PORT}`);
+  console.log(`🧠 Model: ${ollama.getModel()}  |  Ollama: ${ollama.getOllamaUrl()}`);
 });
