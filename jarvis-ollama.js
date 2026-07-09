@@ -27,6 +27,17 @@ class JarvisOllama {
     this.ollamaUrl = process.env.OLLAMA_URL || "http://localhost:11434";
     this.model = process.env.JARVIS_MODEL || "neural-chat";
 
+    // Parse the URL once so downstream methods use the correct host/port.
+    try {
+      const parsed = new URL(this.ollamaUrl);
+      this._ollamaHostname = parsed.hostname;
+      this._ollamaPort = parseInt(parsed.port, 10) || (parsed.protocol === "https:" ? 443 : 80);
+    } catch {
+      console.error(`❌ Invalid OLLAMA_URL: "${this.ollamaUrl}". Using localhost:11434.`);
+      this._ollamaHostname = "localhost";
+      this._ollamaPort = 11434;
+    }
+
     this.systemPrompt = `You are JARVIS, Tony Stark's AI assistant from Iron Man.
 Be sophisticated, intelligent, slightly witty, and helpful.
 Keep responses concise but informative.`;
@@ -40,9 +51,10 @@ Keep responses concise but informative.`;
   async checkOllamaConnection() {
     return new Promise((resolve) => {
       const req = http.get(`${this.ollamaUrl}/api/tags`, (res) => {
+        // Consume response body to avoid socket hang.
+        res.resume();
         resolve(res.statusCode === 200);
       });
-
       req.on("error", () => resolve(false));
     });
   }
@@ -55,9 +67,10 @@ Keep responses concise but informative.`;
         stream: false,
       });
 
+      // Use the parsed hostname/port from OLLAMA_URL so remote servers work.
       const options = {
-        hostname: "localhost",
-        port: 11434,
+        hostname: this._ollamaHostname,
+        port: this._ollamaPort,
         path: "/api/chat",
         method: "POST",
         headers: {

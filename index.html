@@ -576,50 +576,96 @@
 <script>
 window.onload = () => {
 
-  let audioEnabled = false;
-  let isProcessing = false;
+  // ── Session ID ───────────────────────────────────────────────────────────
+  // Generate a unique session identifier for this browser tab so the server
+  // can maintain isolated conversation histories per user / tab.
+  const sessionId = crypto.randomUUID ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2) + Date.now().toString(36);
 
-  const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
-  recognition.lang = "en-US";
-  recognition.continuous = true;
-
+  // ── DOM References ───────────────────────────────────────────────────────
   const statusText = document.getElementById("statusText");
   const conversationDisplay = document.getElementById("conversationDisplay");
   const recordingIndicator = document.getElementById("recordingIndicator");
   const audioWave = document.getElementById("audioWave");
   const startBtn = document.getElementById("startBtn");
 
-  // 🔊 STREAM VOICE VARIABLES
+  // ── Browser Compatibility Check ──────────────────────────────────────────
+  const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognitionAPI) {
+    statusText.innerText = "Unsupported Browser";
+    startBtn.disabled = true;
+    startBtn.title = "Voice recognition requires Chrome or a Chromium-based browser.";
+    addMessage("> Speech Recognition is not supported in this browser. Please use Chrome.", "system");
+    return;
+  }
+
+  // ── Speech Recognition Setup ─────────────────────────────────────────────
+  const recognition = new SpeechRecognitionAPI();
+  recognition.lang = "en-US";
+  recognition.continuous = true;
+
+  // Track whether the recognition engine is actively running to avoid
+  // overlapping .start() calls that throw DOMException.
+  let isListening = false;
+
+  function safeStartRecognition() {
+    if (!isListening && audioEnabled && !isProcessing) {
+      isListening = true;
+      try {
+        recognition.start();
+      } catch (e) {
+        isListening = false;
+        console.warn("Recognition start failed:", e.message);
+      }
+    }
+  }
+
+  function safeStopRecognition() {
+    if (isListening) {
+      isListening = false;
+      try {
+        recognition.stop();
+      } catch (e) {
+        console.warn("Recognition stop failed:", e.message);
+      }
+    }
+  }
+
+  // ── State ─────────────────────────────────────────────────────────────────
+  let audioEnabled = false;
+  let isProcessing = false;
+
+  // ── Voice Synthesis Variables ─────────────────────────────────────────────
   let speechQueue = [];
   let speaking = false;
   let buffer = "";
+  let voices = [];
+
+  // Load voices asynchronously (Chrome resolves these via an event).
+  function loadVoices() {
+    voices = speechSynthesis.getVoices();
+  }
+  loadVoices();
+  speechSynthesis.onvoiceschanged = loadVoices;
 
   function speakNext() {
     if (speechQueue.length === 0) {
       speaking = false;
       return;
     }
-
     speaking = true;
-
     const text = speechQueue.shift();
     const speech = new SpeechSynthesisUtterance(text);
-
-    let voices = speechSynthesis.getVoices();
     if (voices.length > 0) speech.voice = voices[0];
-
-    speech.onend = () => {
-      speakNext();
-    };
-
+    speech.onend = speakNext;
     speechSynthesis.speak(speech);
   }
 
-  // 🔊 Toggle Audio
+  // ── Toggle Audio ──────────────────────────────────────────────────────────
   window.toggleAudio = function () {
     if (audioEnabled) {
       audioEnabled = false;
-      recognition.stop();
+      safeStopRecognition();
       speechSynthesis.cancel();
       statusText.innerText = "Offline";
       recordingIndicator.classList.remove("active");
@@ -627,21 +673,19 @@ window.onload = () => {
       startBtn.innerText = "🎙️ Start";
     } else {
       audioEnabled = true;
-
       const intro = new SpeechSynthesisUtterance("Jarvis online");
       intro.onend = () => {
-        recognition.start();
+        safeStartRecognition();
         statusText.innerText = "Listening";
         recordingIndicator.classList.add("active");
         audioWave.style.display = "flex";
         startBtn.innerText = "⏹️ Stop";
       };
-
       speechSynthesis.speak(intro);
     }
   };
 
-  // 🎤 Handle Speech
+  // ── Speech Result Handler ─────────────────────────────────────────────────
   recognition.onresult = async (event) => {
     const text = event.results[event.results.length - 1][0].transcript.toLowerCase();
     addMessage(text, "user");
@@ -652,7 +696,7 @@ window.onload = () => {
     if (!command || isProcessing) return;
 
     isProcessing = true;
-    recognition.stop();
+    safeStopRecognition();
     recordingIndicator.classList.remove("active");
     statusText.innerText = "Processing";
 
@@ -660,16 +704,22 @@ window.onload = () => {
       const res = await fetch("/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: command })
+        // Include sessionId so the server tracks this tab's history separately.
+        body: JSON.stringify({ message: command, sessionId })
       });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Server error ${res.status}: ${errText}`);
+      }
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
 
       let fullText = "";
-      let messageElement = addMessage("", "ai");
+      const messageElement = addMessage("", "ai");
 
-      // 🔥 RESET VOICE STATE
+      // Reset voice state before streaming a new response.
       speechQueue = [];
       buffer = "";
       speaking = false;
@@ -679,60 +729,67 @@ window.onload = () => {
         const { done, value } = await reader.read();
         if (done) break;
 
-        const chunk = decoder.decode(value);
+        const chunk = decoder.decode(value, { stream: true });
         fullText += chunk;
 
-        // 🖥️ Update UI
+        // Update UI in real-time.
         messageElement.innerText = "> JARVIS: " + fullText;
         conversationDisplay.scrollTop = conversationDisplay.scrollHeight;
 
-        // 🔊 STREAM VOICE FIX (REAL WORKING)
+        // Queue complete sentences for speech synthesis as they arrive.
         if (audioEnabled) {
           buffer += chunk;
-
-          let parts = buffer.split(/([.!?])/);
-          buffer = parts.pop();
-
+          const parts = buffer.split(/([.!?])/);
+          buffer = parts.pop(); // keep incomplete sentence in buffer
           for (let i = 0; i < parts.length; i += 2) {
             const sentence = (parts[i] + (parts[i + 1] || "")).trim();
-
-            if (sentence.length > 3) {
-              speechQueue.push(sentence);
-            }
+            if (sentence.length > 3) speechQueue.push(sentence);
           }
-
           if (!speaking) speakNext();
         }
       }
 
-      // 🔊 Speak leftover buffer
+      // Speak any remaining buffered text after the stream ends.
       if (audioEnabled && buffer.trim().length > 0) {
         speechQueue.push(buffer.trim());
         if (!speaking) speakNext();
+        buffer = "";
       }
 
       isProcessing = false;
-      recognition.start();
+      safeStartRecognition();
       statusText.innerText = "Listening";
+      recordingIndicator.classList.add("active");
 
     } catch (err) {
       addMessage("Error: " + err.message, "system");
       isProcessing = false;
-      recognition.start();
+      safeStartRecognition();
       statusText.innerText = "Listening";
     }
   };
 
+  // Auto-restart recognition if it ends while audio mode is still active.
   recognition.onend = () => {
+    isListening = false;
     if (audioEnabled && !isProcessing) {
-      try { recognition.start(); } catch {}
+      safeStartRecognition();
     }
   };
 
+  recognition.onerror = (event) => {
+    console.warn("Speech recognition error:", event.error);
+    isListening = false;
+    // "no-speech" and "audio-capture" are transient; restart gracefully.
+    if (audioEnabled && !isProcessing && event.error !== "not-allowed") {
+      setTimeout(safeStartRecognition, 500);
+    }
+  };
+
+  // ── Helper: Add message to conversation display ───────────────────────────
   function addMessage(text, type) {
     const messageElement = document.createElement("div");
     messageElement.className = `message ${type}`;
-
     if (type === "user") {
       messageElement.innerText = "> You: " + text;
     } else if (type === "ai") {
@@ -740,12 +797,13 @@ window.onload = () => {
     } else {
       messageElement.innerText = text;
     }
-
     conversationDisplay.appendChild(messageElement);
     conversationDisplay.scrollTop = conversationDisplay.scrollHeight;
-
     return messageElement;
   }
+
+  // Mark the UI as ready.
+  statusText.innerText = "Ready";
 };
 </script>
 </body>

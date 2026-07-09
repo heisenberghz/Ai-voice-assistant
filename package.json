@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "cli": "node jarvis-ollama.js",
+    "voice": "node jarvis-voice.js",
     "voice-test": "node test-voice.js"
   },
   "keywords": [
@@ -24,10 +25,9 @@
     "url": "https://github.com/yourusername/jarvis-ollama"
   },
   "engines": {
-    "node": ">=14.0.0"
+    "node": ">=16.0.0"
   },
   "dependencies": {
-    "mic": "^2.1.2",
     "say": "^0.16.0"
   }
 }
