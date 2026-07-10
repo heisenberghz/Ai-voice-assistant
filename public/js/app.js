@@ -70,7 +70,8 @@ window.onload = () => {
   // ── Voice Synthesis Variables ─────────────────────────────────────────────
   let speechQueue = [];
   let speaking = false;
-  let buffer = "";
+  let speechBuffer = "";
+  let inBracket = false;
   let voices = [];
 
   function loadVoices() {
@@ -79,17 +80,133 @@ window.onload = () => {
   loadVoices();
   speechSynthesis.onvoiceschanged = loadVoices;
 
+  // Selects local/offline English voices to avoid network/API delay stutters
+  function getBestVoice() {
+    const allVoices = speechSynthesis.getVoices();
+    const englishLocal = allVoices.filter(v => v.lang.startsWith("en") && v.localService);
+    if (englishLocal.length > 0) {
+      // Prioritize Microsoft David on Windows (natural male tone)
+      const david = englishLocal.find(v => v.name.toLowerCase().includes("david"));
+      if (david) return david;
+      
+      // Fallback to any local male or natural sounding voice
+      const male = englishLocal.find(v => v.name.toLowerCase().includes("male") || v.name.toLowerCase().includes("natural"));
+      if (male) return male;
+      
+      return englishLocal[0];
+    }
+    const english = allVoices.filter(v => v.lang.startsWith("en"));
+    if (english.length > 0) return english[0];
+    return allVoices[0] || null;
+  }
+
+  // Restart mic only when conversation streaming AND speech output are finished
+  function checkRestartMicrophone() {
+    if (audioEnabled && !isProcessing && !speaking && speechQueue.length === 0) {
+      safeStartRecognition();
+      statusText.innerText = "Listening";
+      recordingIndicator.classList.add("active");
+    }
+  }
+
   function speakNext() {
     if (speechQueue.length === 0) {
       speaking = false;
+      checkRestartMicrophone();
       return;
     }
     speaking = true;
     const text = speechQueue.shift();
     const speech = new SpeechSynthesisUtterance(text);
-    if (voices.length > 0) speech.voice = voices[0];
-    speech.onend = speakNext;
+    
+    const bestVoice = getBestVoice();
+    if (bestVoice) speech.voice = bestVoice;
+    
+    speech.onend = () => {
+      speakNext();
+    };
+    speech.onerror = (e) => {
+      console.warn("TTS Synthesis Error:", e);
+      speakNext();
+    };
+    
     speechSynthesis.speak(speech);
+  }
+
+  // Real-time character-by-character bracket filtering
+  function processTextForSpeech(chunk) {
+    let output = "";
+    for (let i = 0; i < chunk.length; i++) {
+      const char = chunk[i];
+      if (char === "[") {
+        inBracket = true;
+      } else if (char === "]") {
+        inBracket = false;
+        continue;
+      }
+      if (!inBracket && char !== "]") {
+        output += char;
+      }
+    }
+    return output;
+  }
+
+  // Stream splitting logic based on punctuation and maximum text buffer size
+  function queueSentencesFromBuffer(isFinal = false) {
+    let search = true;
+    while (search) {
+      search = false;
+      let boundaryIdx = -1;
+      let boundaryLen = 1;
+
+      const nextPeriod = speechBuffer.indexOf(".");
+      const nextExcl = speechBuffer.indexOf("!");
+      const nextQuest = speechBuffer.indexOf("?");
+      const nextNewline = speechBuffer.indexOf("\n");
+
+      const indices = [nextPeriod, nextExcl, nextQuest, nextNewline].filter(idx => idx >= 0);
+      if (indices.length > 0) {
+        boundaryIdx = Math.min(...indices);
+        boundaryLen = 1;
+      }
+
+      // If no sentence boundary, check if buffer is getting long and split at a clause boundary
+      if (boundaryIdx === -1 && speechBuffer.length > 60) {
+        const nextComma = speechBuffer.indexOf(",");
+        const nextSemicolon = speechBuffer.indexOf(";");
+        const nextColon = speechBuffer.indexOf(":");
+        const clauseIndices = [nextComma, nextSemicolon, nextColon].filter(idx => idx >= 0);
+        if (clauseIndices.length > 0) {
+          boundaryIdx = Math.min(...clauseIndices);
+          boundaryLen = 1;
+        }
+      }
+
+      // If still no boundary but buffer is extremely long, split at the last space before 90 characters
+      if (boundaryIdx === -1 && speechBuffer.length > 90) {
+        const lastSpace = speechBuffer.lastIndexOf(" ", 90);
+        if (lastSpace > 20) {
+          boundaryIdx = lastSpace;
+          boundaryLen = 1;
+        }
+      }
+
+      if (boundaryIdx !== -1) {
+        const sentence = speechBuffer.substring(0, boundaryIdx + boundaryLen).trim();
+        speechBuffer = speechBuffer.substring(boundaryIdx + boundaryLen);
+        if (sentence.length > 1) {
+          speechQueue.push(sentence);
+          if (!speaking) speakNext();
+        }
+        search = true;
+      }
+    }
+
+    if (isFinal && speechBuffer.trim().length > 0) {
+      speechQueue.push(speechBuffer.trim());
+      if (!speaking) speakNext();
+      speechBuffer = "";
+    }
   }
 
   // Helper: Get time-of-day greeting
@@ -118,6 +235,9 @@ window.onload = () => {
       const greetingText = `${getGreeting()} Jarvis is online.`;
       const intro = new SpeechSynthesisUtterance(greetingText);
       
+      const bestVoice = getBestVoice();
+      if (bestVoice) intro.voice = bestVoice;
+      
       intro.onend = () => {
         safeStartRecognition();
         statusText.innerText = "Listening";
@@ -130,7 +250,7 @@ window.onload = () => {
   };
 
   // ── Send Message (shared by voice + text input) ───────────────────────────
-  async function sendMessage(command) {
+  async function sendMessage(command, skipAddMessage = false) {
     if (!command.trim() || isProcessing) return;
 
     isProcessing = true;
@@ -138,7 +258,9 @@ window.onload = () => {
     recordingIndicator.classList.remove("active");
     statusText.innerText = "Processing";
 
-    addMessage(command, "user");
+    if (!skipAddMessage) {
+      addMessage(command, "user");
+    }
 
     try {
       const res = await fetch("/ask", {
@@ -158,9 +280,10 @@ window.onload = () => {
       let fullText = "";
       const messageElement = addMessage("", "ai");
 
-      // Reset voice state
+      // Reset voice state for this turn
       speechQueue = [];
-      buffer = "";
+      speechBuffer = "";
+      inBracket = false;
       speaking = false;
       speechSynthesis.cancel();
 
@@ -177,47 +300,25 @@ window.onload = () => {
         conversationDisplay.scrollTop = conversationDisplay.scrollHeight;
 
         if (audioEnabled) {
-          buffer += chunk;
-          const parts = buffer.split(/([.!?])/);
-          buffer = parts.pop();
-          for (let i = 0; i < parts.length; i += 2) {
-            const sentence = (parts[i] + (parts[i + 1] || "")).trim();
-            // Clean speech: strip tags before adding to Speech Queue
-            const cleanSentence = sentence.replace(/\[[A-Z]+:.*?\]/g, "").trim();
-            if (cleanSentence.length > 3) speechQueue.push(cleanSentence);
-          }
-          if (!speaking) speakNext();
+          // Process chunk to filter out tag patterns from speech stream
+          const cleanChunk = processTextForSpeech(chunk);
+          speechBuffer += cleanChunk;
+          queueSentencesFromBuffer(false);
         }
       }
 
-      if (audioEnabled && buffer.trim().length > 0) {
-        const cleanBuffer = buffer.replace(/\[[A-Z]+:.*?\]/g, "").trim();
-        if (cleanBuffer.length > 0) {
-          speechQueue.push(cleanBuffer);
-        }
-        if (!speaking) speakNext();
-        buffer = "";
+      // Process any final remaining text
+      if (audioEnabled) {
+        queueSentencesFromBuffer(true);
       }
 
       isProcessing = false;
-
-      if (audioEnabled) {
-        safeStartRecognition();
-        statusText.innerText = "Listening";
-        recordingIndicator.classList.add("active");
-      } else {
-        statusText.innerText = "Ready";
-      }
+      checkRestartMicrophone(); // Check if we can listen again (will wait if still speaking)
 
     } catch (err) {
       addMessage("Error: " + err.message, "system");
       isProcessing = false;
-      if (audioEnabled) {
-        safeStartRecognition();
-        statusText.innerText = "Listening";
-      } else {
-        statusText.innerText = "Ready";
-      }
+      checkRestartMicrophone();
     }
   }
 
@@ -225,95 +326,23 @@ window.onload = () => {
   if (recognition) {
     recognition.onresult = async (event) => {
       const text = event.results[event.results.length - 1][0].transcript.toLowerCase();
-      addMessage(text, "user");
 
       if (!text.includes("jarvis")) return;
 
       const command = text.replace("jarvis", "").trim();
       if (!command || isProcessing) return;
 
-      // Remove the duplicate "user" message since sendMessage adds one too.
-      // For voice, the raw transcript is already shown above.
-      // We call the core logic directly instead of sendMessage to avoid duplication.
-      isProcessing = true;
-      safeStopRecognition();
-      recordingIndicator.classList.remove("active");
-      statusText.innerText = "Processing";
+      // Add the raw voice transcription to UI
+      addMessage(text, "user");
 
-      try {
-        const res = await fetch("/ask", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: command, sessionId }),
-        });
-
-        if (!res.ok) {
-          const errText = await res.text();
-          throw new Error(`Server error ${res.status}: ${errText}`);
-        }
-
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-
-        let fullText = "";
-        const messageElement = addMessage("", "ai");
-
-        speechQueue = [];
-        buffer = "";
-        speaking = false;
-        speechSynthesis.cancel();
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          const chunk = decoder.decode(value, { stream: true });
-          fullText += chunk;
-
-          // Clean UI: strip tags
-          const cleanText = fullText.replace(/\[[A-Z]+:.*?\]/g, "").trim();
-          messageElement.innerText = "> JARVIS: " + cleanText;
-          conversationDisplay.scrollTop = conversationDisplay.scrollHeight;
-
-          if (audioEnabled) {
-            buffer += chunk;
-            const parts = buffer.split(/([.!?])/);
-            buffer = parts.pop();
-            for (let i = 0; i < parts.length; i += 2) {
-              const sentence = (parts[i] + (parts[i + 1] || "")).trim();
-              const cleanSentence = sentence.replace(/\[[A-Z]+:.*?\]/g, "").trim();
-              if (cleanSentence.length > 3) speechQueue.push(cleanSentence);
-            }
-            if (!speaking) speakNext();
-          }
-        }
-
-        if (audioEnabled && buffer.trim().length > 0) {
-          const cleanBuffer = buffer.replace(/\[[A-Z]+:.*?\]/g, "").trim();
-          if (cleanBuffer.length > 0) {
-            speechQueue.push(cleanBuffer);
-          }
-          if (!speaking) speakNext();
-          buffer = "";
-        }
-
-        isProcessing = false;
-        safeStartRecognition();
-        statusText.innerText = "Listening";
-        recordingIndicator.classList.add("active");
-
-      } catch (err) {
-        addMessage("Error: " + err.message, "system");
-        isProcessing = false;
-        safeStartRecognition();
-        statusText.innerText = "Listening";
-      }
+      // Call the shared sendMessage function, skipping duplicate addMessage call
+      sendMessage(command, true);
     };
 
     recognition.onend = () => {
       isListening = false;
       if (audioEnabled && !isProcessing) {
-        safeStartRecognition();
+        checkRestartMicrophone();
       }
     };
 
@@ -321,7 +350,7 @@ window.onload = () => {
       console.warn("Speech recognition error:", event.error);
       isListening = false;
       if (audioEnabled && !isProcessing && event.error !== "not-allowed") {
-        setTimeout(safeStartRecognition, 500);
+        setTimeout(checkRestartMicrophone, 500);
       }
     };
   }

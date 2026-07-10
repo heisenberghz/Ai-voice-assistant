@@ -88,10 +88,13 @@ async function callOllamaStream(messages, res) {
     throw { status: ollamaRes.status, message: errText };
   }
 
-  // Stream chunks to the client
+  // Stream chunks to the client with low-latency headers
   res.writeHead(200, {
-    "Content-Type": "text/plain",
+    "Content-Type": "text/plain; charset=utf-8",
     "Transfer-Encoding": "chunked",
+    "Cache-Control": "no-cache, no-transform",
+    "Connection": "keep-alive",
+    "X-Accel-Buffering": "no"
   });
 
   const reader = ollamaRes.body.getReader();
