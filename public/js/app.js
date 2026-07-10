@@ -483,7 +483,7 @@ window.onload = () => {
     toggleHistoryBtn.addEventListener("click", () => {
       const isHidden = historyDrawer.style.display === "none";
       historyDrawer.style.display = isHidden ? "block" : "none";
-      toggleHistoryBtn.innerText = isHidden ? "▼ HIDE DIALOG HISTORY" : "▲ VIEW DIALOG HISTORY";
+      toggleHistoryBtn.innerText = isHidden ? "▼ HIDE CONSOLE LOGS" : "▲ VIEW CONSOLE LOGS";
     });
   }
 
@@ -504,8 +504,12 @@ window.onload = () => {
         entries.forEach(([key, val]) => {
           const item = document.createElement("div");
           item.className = "hud-list-item";
+          
+          const formattedKey = key.replace(/_/g, " ").toUpperCase();
+          const formattedVal = String(val).toUpperCase();
+
           item.innerHTML = `
-            <span>📌 ${key}: <strong>${val}</strong></span>
+            <span>${formattedKey} // <strong>${formattedVal}</strong></span>
           `;
           notesList.appendChild(item);
         });

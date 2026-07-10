@@ -7,7 +7,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Space+Mono:wght@400;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Orbitron:wght@400;700;900&family=Space+Mono:wght@400;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="/css/styles.css">
 </head>
@@ -17,7 +17,7 @@
 <div class="container">
   <!-- Top Minimal Header -->
   <div class="header">
-    <div class="logo">◆ JARVIS // SPACETIME.HUD</div>
+    <div class="logo">JARVIS</div>
     <div class="header-right">
       <div class="model-selector">
         <span class="label">CORE:</span>
@@ -72,15 +72,7 @@
     <!-- Center Column: Focus Coordinate Workspace (Gravity Grid & Speech Display) -->
     <div class="hud-column center">
       
-      <!-- Collapsible History Drawer -->
-      <div class="history-drawer-wrapper">
-        <button class="drawer-toggle" id="toggleHistoryBtn">▲ VIEW DIALOG HISTORY</button>
-        <div class="history-drawer" id="historyDrawer" style="display: none;">
-          <div class="drawer-scroll" id="drawerScroll">
-            <div class="empty-list-text">// LOG HISTORY EMPTY</div>
-          </div>
-        </div>
-      </div>
+      <div class="coordinate-space-spacer"></div>
 
       <!-- Main Focus Exchange Panel (Displays ONLY the single latest conversation turn) -->
       <div class="focus-exchange">
@@ -92,11 +84,23 @@
           <div class="exchange-label">JARVIS ASSISTANT</div>
           <div class="exchange-body" id="aiExchangeText">...</div>
         </div>
+        
+        <!-- Repositioned Low-profile History Toggle Button directly under JARVIS card -->
+        <div class="history-trigger-wrapper">
+          <button class="drawer-toggle" id="toggleHistoryBtn">▲ VIEW CONSOLE LOGS</button>
+        </div>
+
+        <!-- History Drawer expands here, under the cards and above the input -->
+        <div class="history-drawer" id="historyDrawer" style="display: none;">
+          <div class="drawer-scroll" id="drawerScroll">
+            <div class="empty-list-text">// LOG HISTORY EMPTY</div>
+          </div>
+        </div>
       </div>
 
-      <!-- Sleek Glowing Voice Activation Input Bar -->
+      <!-- Minimal Matte Voice Activation Input Bar -->
       <div class="voice-bar-wrapper">
-        <div class="glowing-voice-bar" id="glowingVoiceBar">
+        <div class="console-input-bar" id="glowingVoiceBar">
           <button class="voice-mic-btn" id="startBtn" onclick="toggleAudio()" title="Activate Voice Console">🎙️</button>
           <input type="text" id="textInput" placeholder="Enter console command or speak..." autocomplete="off">
           <button class="voice-send-btn" id="sendBtn" title="Transmit">➤</button>

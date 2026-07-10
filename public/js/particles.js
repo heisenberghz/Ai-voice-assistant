@@ -49,8 +49,8 @@
     const centerX = width / 2;
     const centerY = height / 2;
 
-    // Use a soft, premium ice-blue alpha color for coordinates
-    ctx.strokeStyle = "rgba(0, 229, 255, 0.035)";
+    // Use a soft, premium desaturated ice-white alpha color for coordinates
+    ctx.strokeStyle = "rgba(226, 232, 240, 0.025)";
     ctx.lineWidth = 1;
 
     // Horizontal grid lines
@@ -78,7 +78,7 @@
     // Draw small gravitational lensing singularity at center
     ctx.beginPath();
     ctx.arc(centerX, centerY, 3, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0, 229, 255, 0.15)";
+    ctx.fillStyle = "rgba(226, 232, 240, 0.12)";
     ctx.fill();
 
     requestAnimationFrame(animate);
