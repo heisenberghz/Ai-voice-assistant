@@ -1,5 +1,5 @@
 /**
- * JARVIS V3 — Frontend Application Logic
+ * JARVIS V3 — Frontend Application Logic (Spacetime HUD)
  * Handles speech recognition, TTS, split-layout UI, diagnostics, and server communication.
  */
 
@@ -11,14 +11,13 @@ window.onload = () => {
   // ── DOM References ───────────────────────────────────────────────────────
   const statusText = document.getElementById("statusText");
   const statusDot = document.getElementById("statusDot");
-  const conversationDisplay = document.getElementById("conversationDisplay");
   const audioWave = document.getElementById("audioWave");
   const startBtn = document.getElementById("startBtn");
   const textInput = document.getElementById("textInput");
   const sendBtn = document.getElementById("sendBtn");
   const modelSelect = document.getElementById("modelSelect");
   
-  // HUD Sidebar References
+  // 3-Column HUD Sidebar References
   const micStatusText = document.getElementById("micStatusText");
   const sysStateText = document.getElementById("sysStateText");
   const latencyVal = document.getElementById("latencyVal");
@@ -26,6 +25,18 @@ window.onload = () => {
   const notesList = document.getElementById("notesList");
   const remindersList = document.getElementById("remindersList");
   const footerHint = document.getElementById("footerHint");
+
+  // Center column specific elements
+  const glowingVoiceBar = document.getElementById("glowingVoiceBar");
+  const userExchange = document.getElementById("userExchange");
+  const userExchangeText = document.getElementById("userExchangeText");
+  const aiExchange = document.getElementById("aiExchange");
+  const aiExchangeText = document.getElementById("aiExchangeText");
+
+  // Collapsible History Drawer References
+  const toggleHistoryBtn = document.getElementById("toggleHistoryBtn");
+  const historyDrawer = document.getElementById("historyDrawer");
+  const drawerScroll = document.getElementById("drawerScroll");
 
   // Modal References
   const confirmModal = document.getElementById("confirmModal");
@@ -130,36 +141,39 @@ window.onload = () => {
   // Unified UI status state synchronizer
   function updateUIState(state) {
     statusDot.className = "status-dot";
+    glowingVoiceBar.classList.remove("active");
     
     if (state === "idle") {
       statusText.innerText = audioEnabled ? "Listening" : "Ready";
       sysStateText.innerText = "READY";
-      sysStateText.className = "info-text";
+      sysStateText.className = "chip-value info";
       micStatusText.innerText = audioEnabled ? "LISTENING" : "MUTED";
-      micStatusText.className = audioEnabled ? "success-text" : "danger-text";
+      micStatusText.className = audioEnabled ? "chip-value success" : "chip-value danger";
       if (audioEnabled) {
         statusDot.classList.add("listening");
+        glowingVoiceBar.classList.add("active");
       }
     } else if (state === "listening") {
       statusText.innerText = "Listening";
       sysStateText.innerText = "LISTENING";
-      sysStateText.className = "success-text";
+      sysStateText.className = "chip-value success";
       micStatusText.innerText = "ACTIVE";
-      micStatusText.className = "success-text";
+      micStatusText.className = "chip-value success";
       statusDot.classList.add("listening");
+      glowingVoiceBar.classList.add("active");
     } else if (state === "processing") {
       statusText.innerText = "Thinking";
       sysStateText.innerText = "THINKING";
-      sysStateText.className = "info-text";
+      sysStateText.className = "chip-value info";
       micStatusText.innerText = "STANDBY";
-      micStatusText.className = "tech-gray";
+      micStatusText.className = "chip-value metric";
       statusDot.classList.add("thinking");
     } else if (state === "speaking") {
       statusText.innerText = "Speaking";
       sysStateText.innerText = "TRANSMITTING";
-      sysStateText.className = "info-text";
+      sysStateText.className = "chip-value info";
       micStatusText.innerText = "STANDBY";
-      micStatusText.className = "tech-gray";
+      micStatusText.className = "chip-value metric";
       statusDot.classList.add("speaking");
     }
   }
@@ -281,13 +295,13 @@ window.onload = () => {
       updateUIState("idle");
       audioWave.style.display = "none";
       startBtn.innerText = "🎙️";
-      startBtn.title = "Start voice control";
-      footerHint.innerText = "Press '🎙️ Start' or type a command to communicate";
+      startBtn.title = "Activate Voice Console";
+      footerHint.innerText = "SYSTEM READY // ENGAGE AUDIO BUTTON FOR VOICE ACCESS";
     } else {
       audioEnabled = true;
       startBtn.innerText = "⏹️";
-      startBtn.title = "Stop voice control";
-      footerHint.innerText = "Listening... Speak after the prompt";
+      startBtn.title = "Stop Voice Console";
+      footerHint.innerText = "LISTENING... SPEAK AFTER THE PROMPT";
       
       const greetingText = `${getGreeting()} Jarvis is online.`;
       const intro = new SpeechSynthesisUtterance(greetingText);
@@ -359,7 +373,6 @@ window.onload = () => {
         // Strip tags in the UI
         const cleanText = fullText.replace(/\[[A-Z]+:.*?\]/g, "").trim();
         messageElement.innerText = "> JARVIS: " + cleanText;
-        conversationDisplay.scrollTop = conversationDisplay.scrollHeight;
 
         // Intercept tags in chunk to log notifications
         const rememberRegex = /\[REMEMBER:\s*([^|]+?)\s*\|\s*([^\]]+?)\s*\]/gi;
@@ -465,6 +478,15 @@ window.onload = () => {
     });
   }
 
+  // ── Collapsible History Drawer Handler ────────────────────────────────────
+  if (toggleHistoryBtn && historyDrawer) {
+    toggleHistoryBtn.addEventListener("click", () => {
+      const isHidden = historyDrawer.style.display === "none";
+      historyDrawer.style.display = isHidden ? "block" : "none";
+      toggleHistoryBtn.innerText = isHidden ? "▼ HIDE DIALOG HISTORY" : "▲ VIEW DIALOG HISTORY";
+    });
+  }
+
   // ── Load Memory facts list into Sidebar Notes Widget ───────────────────────
   async function loadMemoryList() {
     try {
@@ -475,7 +497,7 @@ window.onload = () => {
         
         const entries = Object.entries(facts);
         if (entries.length === 0) {
-          notesList.innerHTML = '<div class="empty-list-text">No active notes.</div>';
+          notesList.innerHTML = '<div class="empty-list-text">Storage empty.</div>';
           return;
         }
 
@@ -483,7 +505,7 @@ window.onload = () => {
           const item = document.createElement("div");
           item.className = "hud-list-item";
           item.innerHTML = `
-            <span title="${key}: ${val}">📌 ${key}: <strong>${val}</strong></span>
+            <span>📌 ${key}: <strong>${val}</strong></span>
           `;
           notesList.appendChild(item);
         });
@@ -510,20 +532,56 @@ window.onload = () => {
     }
   }
 
-  // ── Helper: Add message to conversation display ───────────────────────────
+  // ── Helper: Add message to conversation display & focus exchange card ──────
   function addMessage(text, type) {
-    const messageElement = document.createElement("div");
-    messageElement.className = `message ${type}`;
+    // 1. Create a log element in the history drawer
+    const logElement = document.createElement("div");
+    logElement.className = `log-entry ${type}`;
+    logElement.style.marginBottom = "6px";
+    
+    // Remove "empty log" text if present
+    const emptyText = drawerScroll.querySelector(".empty-list-text");
+    if (emptyText) emptyText.remove();
+    
     if (type === "user") {
-      messageElement.innerText = "> You: " + text;
+      logElement.innerHTML = `&gt; USER: ${text}`;
+      
+      // Update center focus cards
+      userExchangeText.innerText = text;
+      userExchange.style.display = "block";
+      aiExchange.style.display = "none"; // Hide older AI card until response starts streaming
     } else if (type === "ai") {
-      messageElement.innerText = "> JARVIS: " + text;
+      logElement.innerHTML = `&gt; JARVIS: ${text}`;
+      
+      // Update center focus cards
+      aiExchangeText.innerText = text;
+      aiExchange.style.display = "block";
     } else {
-      messageElement.innerText = text;
+      logElement.innerHTML = `// ${text}`;
     }
-    conversationDisplay.appendChild(messageElement);
-    conversationDisplay.scrollTop = conversationDisplay.scrollHeight;
-    return messageElement;
+    
+    drawerScroll.appendChild(logElement);
+    drawerScroll.scrollTop = drawerScroll.scrollHeight;
+    
+    // Return helper object to intercept real-time streaming updates
+    return {
+      set innerText(newVal) {
+        const cleanVal = newVal.replace(/^>\s*JARVIS:\s*/i, "");
+        if (type === "ai") {
+          aiExchangeText.innerText = cleanVal;
+          logElement.innerHTML = `&gt; JARVIS: ${cleanVal}`;
+        } else if (type === "user") {
+          userExchangeText.innerText = cleanVal;
+          logElement.innerHTML = `&gt; USER: ${cleanVal}`;
+        } else {
+          logElement.innerHTML = `// ${cleanVal}`;
+        }
+        drawerScroll.scrollTop = drawerScroll.scrollHeight;
+      },
+      get innerText() {
+        return type === "ai" ? aiExchangeText.innerText : logElement.innerText;
+      }
+    };
   }
 
   // Startup sequence

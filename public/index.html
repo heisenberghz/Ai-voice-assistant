@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>JARVIS - AI Assistant</title>
+  <title>JARVIS - Spacetime HUD Console</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,12 +15,12 @@
 <body>
 
 <div class="container">
-  <!-- Header -->
+  <!-- Top Minimal Header -->
   <div class="header">
-    <div class="logo">◆ JARVIS SYSTEM</div>
+    <div class="logo">◆ JARVIS // SPACETIME.HUD</div>
     <div class="header-right">
       <div class="model-selector">
-        <span class="label">MODEL:</span>
+        <span class="label">CORE:</span>
         <select id="modelSelect">
           <option value="gemma3:1b">gemma3:1b</option>
           <option value="phi3:mini">phi3:mini</option>
@@ -29,92 +29,106 @@
       </div>
       <div class="status-badge">
         <div class="status-dot" id="statusDot"></div>
-        <span id="statusText">Initializing</span>
+        <span id="statusText">Ready</span>
       </div>
     </div>
   </div>
 
-  <!-- Main Content Layout Grid -->
-  <div class="main-layout">
-    <!-- Chat Console Panel -->
-    <div class="chat-console">
-      <div class="conversation-display" id="conversationDisplay">
-        <!-- Message transcript -->
-      </div>
+  <!-- 3-Column Spacetime HUD Grid -->
+  <div class="hud-grid">
+    
+    <!-- Left Column: Metrics & Hardware Chips -->
+    <div class="hud-column left">
+      <div class="hud-section-title">// SYSTEM DIAGNOSTICS</div>
       
-      <!-- Integrated Console Input Bar -->
-      <div class="console-input-bar">
-        <button class="console-btn" id="startBtn" onclick="toggleAudio()" title="Toggle microphone">🎙️</button>
-        <input type="text" id="textInput" placeholder="Type command or speak..." autocomplete="off">
-        <button class="console-btn primary" id="sendBtn" title="Send command">➤</button>
-      </div>
-    </div>
-
-    <!-- Sidebar HUD Widget Stack -->
-    <div class="sidebar-hud">
-      <!-- System Logs & Status Details Panel -->
-      <div class="hud-panel">
-        <div class="hud-panel-header">◆ SYSTEM STATUS</div>
-        <div class="hud-panel-body">
-          <div class="diagnostic-row">
-            <span>LINK PROTOCOL:</span>
-            <span class="success-text">ONLINE</span>
-          </div>
-          <div class="diagnostic-row">
-            <span>MIC INPUT:</span>
-            <span id="micStatusText" class="danger-text">MUTED</span>
-          </div>
-          <div class="diagnostic-row">
-            <span>COGNITIVE STATE:</span>
-            <span id="sysStateText" class="info-text">READY</span>
-          </div>
+      <div class="metric-chips">
+        <div class="chip">
+          <span class="chip-label">LINK:</span>
+          <span class="chip-value success">ONLINE</span>
         </div>
-      </div>
-
-      <!-- Active Reminders Widget -->
-      <div class="hud-panel">
-        <div class="hud-panel-header">◆ ACTIVE REMINDERS</div>
-        <div class="hud-panel-body scrollable">
-          <div class="hud-list" id="remindersList">
-            <div class="empty-list-text">No active reminders.</div>
-          </div>
+        <div class="chip">
+          <span class="chip-label">INPUT:</span>
+          <span id="micStatusText" class="chip-value danger">MUTED</span>
         </div>
-      </div>
-
-      <!-- Active Notes Widget -->
-      <div class="hud-panel">
-        <div class="hud-panel-header">◆ ACTIVE NOTES</div>
-        <div class="hud-panel-body scrollable">
-          <div class="hud-list" id="notesList">
-            <div class="empty-list-text">No active notes.</div>
-          </div>
+        <div class="chip">
+          <span class="chip-label">STATE:</span>
+          <span id="sysStateText" class="chip-value info">IDLE</span>
         </div>
-      </div>
-
-      <!-- Cognitive Diagnostics Readings Panel -->
-      <div class="hud-panel">
-        <div class="hud-panel-header">◆ COGNITIVE READOUT</div>
-        <div class="hud-panel-body">
-          <div class="diagnostic-row">
-            <span>LLM TEMP:</span>
-            <span>0.6</span>
-          </div>
-          <div class="diagnostic-row">
-            <span>SYS LATENCY:</span>
-            <span id="latencyVal">--</span>
-          </div>
-          <div class="diagnostic-row">
-            <span>DISK SPACE:</span>
-            <span id="diskUsageVal">--</span>
-          </div>
+        <div class="chip">
+          <span class="chip-label">LATENCY:</span>
+          <span id="latencyVal" class="chip-value metric">--</span>
+        </div>
+        <div class="chip">
+          <span class="chip-label">DISK FREE:</span>
+          <span id="diskUsageVal" class="chip-value metric">--</span>
+        </div>
+        <div class="chip">
+          <span class="chip-label">LLM TEMP:</span>
+          <span class="chip-value metric">0.6</span>
         </div>
       </div>
     </div>
+
+    <!-- Center Column: Focus Coordinate Workspace (Gravity Grid & Speech Display) -->
+    <div class="hud-column center">
+      
+      <!-- Collapsible History Drawer -->
+      <div class="history-drawer-wrapper">
+        <button class="drawer-toggle" id="toggleHistoryBtn">▲ VIEW DIALOG HISTORY</button>
+        <div class="history-drawer" id="historyDrawer" style="display: none;">
+          <div class="drawer-scroll" id="drawerScroll">
+            <div class="empty-list-text">// LOG HISTORY EMPTY</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Focus Exchange Panel (Displays ONLY the single latest conversation turn) -->
+      <div class="focus-exchange">
+        <div class="exchange-card user" id="userExchange" style="display: none;">
+          <div class="exchange-label">USER INPUT</div>
+          <div class="exchange-body" id="userExchangeText">...</div>
+        </div>
+        <div class="exchange-card ai" id="aiExchange" style="display: none;">
+          <div class="exchange-label">JARVIS ASSISTANT</div>
+          <div class="exchange-body" id="aiExchangeText">...</div>
+        </div>
+      </div>
+
+      <!-- Sleek Glowing Voice Activation Input Bar -->
+      <div class="voice-bar-wrapper">
+        <div class="glowing-voice-bar" id="glowingVoiceBar">
+          <button class="voice-mic-btn" id="startBtn" onclick="toggleAudio()" title="Activate Voice Console">🎙️</button>
+          <input type="text" id="textInput" placeholder="Enter console command or speak..." autocomplete="off">
+          <button class="voice-send-btn" id="sendBtn" title="Transmit">➤</button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right Column: Notes & Reminders borderless code chips -->
+    <div class="hud-column right">
+      <!-- Reminders Panel -->
+      <div class="hud-panel">
+        <div class="hud-panel-header">// TEMPORAL REMINDERS</div>
+        <div class="hud-panel-body scrollable" id="remindersList">
+          <div class="empty-list-text">No active schedules.</div>
+        </div>
+      </div>
+
+      <!-- Notes Panel -->
+      <div class="hud-panel">
+        <div class="hud-panel-header">// COGNITIVE STORAGE</div>
+        <div class="hud-panel-body scrollable" id="notesList">
+          <div class="empty-list-text">Storage empty.</div>
+        </div>
+      </div>
+    </div>
+
   </div>
 
-  <!-- Footer -->
+  <!-- Footer status ticker -->
   <div class="footer">
-    <div class="command-hint" id="footerHint">Press '🎙️ Start' or type a command to communicate</div>
+    <div class="hint-ticker" id="footerHint">SYSTEM READY // ENGAGE AUDIO BUTTON FOR VOICE ACCESS</div>
     <div class="audio-wave" id="audioWave" style="display: none;">
       <div class="wave-bar"></div>
       <div class="wave-bar"></div>
@@ -128,14 +142,14 @@
 <!-- Action Confirmation Modal -->
 <div class="modal-overlay" id="confirmModal" style="display: none;">
   <div class="modal-card">
-    <div class="modal-header">⚠️ SECURITY CONFIRMATION</div>
+    <div class="modal-header">// SECURITY PROTOCOL CONFIRMATION</div>
     <div class="modal-body">
-      <p>JARVIS is requesting permission to execute the following PC command:</p>
+      <p>Authorization required to execute local system shell instructions:</p>
       <div class="command-box" id="modalCommandText">--</div>
     </div>
     <div class="modal-actions">
-      <button class="modal-btn deny" id="denyActionBtn">❌ DENY</button>
-      <button class="modal-btn allow" id="allowActionBtn">✅ ALLOW</button>
+      <button class="modal-btn deny" id="denyActionBtn">ABORT</button>
+      <button class="modal-btn allow" id="allowActionBtn">AUTHORIZE</button>
     </div>
   </div>
 </div>
