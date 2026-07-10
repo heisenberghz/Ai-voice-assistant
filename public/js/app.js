@@ -1,22 +1,37 @@
 /**
  * JARVIS V3 — Frontend Application Logic
- * Handles speech recognition, TTS, chat UI, and server communication.
+ * Handles speech recognition, TTS, split-layout UI, diagnostics, and server communication.
  */
 
 window.onload = () => {
-
   // ── Session ID ───────────────────────────────────────────────────────────
   const sessionId = crypto.randomUUID ? crypto.randomUUID()
     : Math.random().toString(36).slice(2) + Date.now().toString(36);
 
   // ── DOM References ───────────────────────────────────────────────────────
   const statusText = document.getElementById("statusText");
+  const statusDot = document.getElementById("statusDot");
   const conversationDisplay = document.getElementById("conversationDisplay");
-  const recordingIndicator = document.getElementById("recordingIndicator");
   const audioWave = document.getElementById("audioWave");
   const startBtn = document.getElementById("startBtn");
   const textInput = document.getElementById("textInput");
   const sendBtn = document.getElementById("sendBtn");
+  const modelSelect = document.getElementById("modelSelect");
+  
+  // HUD Sidebar References
+  const micStatusText = document.getElementById("micStatusText");
+  const sysStateText = document.getElementById("sysStateText");
+  const latencyVal = document.getElementById("latencyVal");
+  const diskUsageVal = document.getElementById("diskUsageVal");
+  const notesList = document.getElementById("notesList");
+  const remindersList = document.getElementById("remindersList");
+  const footerHint = document.getElementById("footerHint");
+
+  // Modal References
+  const confirmModal = document.getElementById("confirmModal");
+  const modalCommandText = document.getElementById("modalCommandText");
+  const denyActionBtn = document.getElementById("denyActionBtn");
+  const allowActionBtn = document.getElementById("allowActionBtn");
 
   // ── Browser Compatibility Check ──────────────────────────────────────────
   const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -25,7 +40,6 @@ window.onload = () => {
     startBtn.disabled = true;
     startBtn.title = "Voice recognition requires Chrome or a Chromium-based browser.";
     addMessage("> Speech Recognition is not supported in this browser. Please use Chrome.", "system");
-    // Text input still works even without voice.
   }
 
   // ── Speech Recognition Setup ─────────────────────────────────────────────
@@ -44,6 +58,7 @@ window.onload = () => {
       isListening = true;
       try {
         recognition.start();
+        updateUIState("listening");
       } catch (e) {
         isListening = false;
         console.warn("Recognition start failed:", e.message);
@@ -57,6 +72,11 @@ window.onload = () => {
       isListening = false;
       try {
         recognition.stop();
+        if (isProcessing) {
+          updateUIState("processing");
+        } else {
+          updateUIState("idle");
+        }
       } catch (e) {
         console.warn("Recognition stop failed:", e.message);
       }
@@ -98,8 +118,6 @@ window.onload = () => {
       
       return englishLocal[0];
     }
-    
-    // Remote/online fallback prioritizing Zira if available
     const english = allVoices.filter(v => v.lang.startsWith("en"));
     if (english.length > 0) {
       const ziraFallback = english.find(v => v.name.toLowerCase().includes("zira"));
@@ -109,12 +127,50 @@ window.onload = () => {
     return allVoices[0] || null;
   }
 
+  // Unified UI status state synchronizer
+  function updateUIState(state) {
+    statusDot.className = "status-dot";
+    
+    if (state === "idle") {
+      statusText.innerText = audioEnabled ? "Listening" : "Ready";
+      sysStateText.innerText = "READY";
+      sysStateText.className = "info-text";
+      micStatusText.innerText = audioEnabled ? "LISTENING" : "MUTED";
+      micStatusText.className = audioEnabled ? "success-text" : "danger-text";
+      if (audioEnabled) {
+        statusDot.classList.add("listening");
+      }
+    } else if (state === "listening") {
+      statusText.innerText = "Listening";
+      sysStateText.innerText = "LISTENING";
+      sysStateText.className = "success-text";
+      micStatusText.innerText = "ACTIVE";
+      micStatusText.className = "success-text";
+      statusDot.classList.add("listening");
+    } else if (state === "processing") {
+      statusText.innerText = "Thinking";
+      sysStateText.innerText = "THINKING";
+      sysStateText.className = "info-text";
+      micStatusText.innerText = "STANDBY";
+      micStatusText.className = "tech-gray";
+      statusDot.classList.add("thinking");
+    } else if (state === "speaking") {
+      statusText.innerText = "Speaking";
+      sysStateText.innerText = "TRANSMITTING";
+      sysStateText.className = "info-text";
+      micStatusText.innerText = "STANDBY";
+      micStatusText.className = "tech-gray";
+      statusDot.classList.add("speaking");
+    }
+  }
+
   // Restart mic only when conversation streaming AND speech output are finished
   function checkRestartMicrophone() {
     if (audioEnabled && !isProcessing && !speaking && speechQueue.length === 0) {
       safeStartRecognition();
-      statusText.innerText = "Listening";
-      recordingIndicator.classList.add("active");
+      updateUIState("listening");
+    } else if (!isProcessing && !speaking && speechQueue.length === 0) {
+      updateUIState("idle");
     }
   }
 
@@ -125,6 +181,7 @@ window.onload = () => {
       return;
     }
     speaking = true;
+    updateUIState("speaking");
     const text = speechQueue.shift();
     const speech = new SpeechSynthesisUtterance(text);
     
@@ -221,26 +278,25 @@ window.onload = () => {
       audioEnabled = false;
       safeStopRecognition();
       speechSynthesis.cancel();
-      statusText.innerText = "Offline";
-      recordingIndicator.classList.remove("active");
+      updateUIState("idle");
       audioWave.style.display = "none";
-      startBtn.innerText = "🎙️ Start";
+      startBtn.innerText = "🎙️";
+      startBtn.title = "Start voice control";
+      footerHint.innerText = "Press '🎙️ Start' or type a command to communicate";
     } else {
       audioEnabled = true;
+      startBtn.innerText = "⏹️";
+      startBtn.title = "Stop voice control";
+      footerHint.innerText = "Listening... Speak after the prompt";
       
-      // Dynamic time-based greeting for voice intro
       const greetingText = `${getGreeting()} Jarvis is online.`;
       const intro = new SpeechSynthesisUtterance(greetingText);
-      
       const bestVoice = getBestVoice();
       if (bestVoice) intro.voice = bestVoice;
       
       intro.onend = () => {
         safeStartRecognition();
-        statusText.innerText = "Listening";
-        recordingIndicator.classList.add("active");
         audioWave.style.display = "flex";
-        startBtn.innerText = "⏹️ Stop";
       };
       speechSynthesis.speak(intro);
     }
@@ -252,12 +308,14 @@ window.onload = () => {
 
     isProcessing = true;
     safeStopRecognition();
-    recordingIndicator.classList.remove("active");
-    statusText.innerText = "Processing";
+    updateUIState("processing");
 
     if (!skipAddMessage) {
       addMessage(command, "user");
     }
+
+    const startTime = Date.now();
+    let firstByteReceived = false;
 
     try {
       const res = await fetch("/ask", {
@@ -288,29 +346,44 @@ window.onload = () => {
         const { done, value } = await reader.read();
         if (done) break;
 
+        // Monitor first byte arrival to update Diagnostics RTT Latency
+        if (!firstByteReceived) {
+          firstByteReceived = true;
+          const latency = Date.now() - startTime;
+          latencyVal.innerText = `${latency}ms`;
+        }
+
         const chunk = decoder.decode(value, { stream: true });
         fullText += chunk;
 
-        // Clean UI: strip [ACTION: ...], [REMEMBER: ...] tags
+        // Strip tags in the UI
         const cleanText = fullText.replace(/\[[A-Z]+:.*?\]/g, "").trim();
         messageElement.innerText = "> JARVIS: " + cleanText;
         conversationDisplay.scrollTop = conversationDisplay.scrollHeight;
 
+        // Intercept tags in chunk to log notifications
+        const rememberRegex = /\[REMEMBER:\s*([^|]+?)\s*\|\s*([^\]]+?)\s*\]/gi;
+        let match;
+        while ((match = rememberRegex.exec(chunk)) !== null) {
+          const key = match[1].trim();
+          const val = match[2].trim();
+          window.jarvisToast.show(`Fact stored: ${key} = ${val}`, "success");
+          setTimeout(loadMemoryList, 800); // Reload memory list in sidebar
+        }
+
         if (audioEnabled) {
-          // Process chunk to filter out tag patterns from speech stream
           const cleanChunk = processTextForSpeech(chunk);
           speechBuffer += cleanChunk;
           queueSentencesFromBuffer(false);
         }
       }
 
-      // Process any final remaining text
       if (audioEnabled) {
         queueSentencesFromBuffer(true);
       }
 
       isProcessing = false;
-      checkRestartMicrophone(); // Check if we can listen again (will wait if still speaking)
+      checkRestartMicrophone();
 
     } catch (err) {
       addMessage("Error: " + err.message, "system");
@@ -329,10 +402,7 @@ window.onload = () => {
       const command = text.replace("jarvis", "").trim();
       if (!command || isProcessing) return;
 
-      // Add the raw voice transcription to UI
       addMessage(text, "user");
-
-      // Call the shared sendMessage function, skipping duplicate addMessage call
       sendMessage(command, true);
     };
 
@@ -370,6 +440,76 @@ window.onload = () => {
     });
   }
 
+  // ── Model Selector Change Handler ─────────────────────────────────────────
+  if (modelSelect) {
+    modelSelect.addEventListener("change", async () => {
+      const selectedModel = modelSelect.value;
+      statusText.innerText = "Configuring";
+      try {
+        const res = await fetch("/api/model", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model: selectedModel })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          window.jarvisToast.show(`Core switched to: ${data.model}`, "success");
+        } else {
+          throw new Error("Switch failed");
+        }
+      } catch (err) {
+        window.jarvisToast.show(err.message || "Failed to switch active model", "error");
+      } finally {
+        updateUIState("idle");
+      }
+    });
+  }
+
+  // ── Load Memory facts list into Sidebar Notes Widget ───────────────────────
+  async function loadMemoryList() {
+    try {
+      const res = await fetch("/api/memory");
+      if (res.ok) {
+        const facts = await res.json();
+        notesList.innerHTML = "";
+        
+        const entries = Object.entries(facts);
+        if (entries.length === 0) {
+          notesList.innerHTML = '<div class="empty-list-text">No active notes.</div>';
+          return;
+        }
+
+        entries.forEach(([key, val]) => {
+          const item = document.createElement("div");
+          item.className = "hud-list-item";
+          item.innerHTML = `
+            <span title="${key}: ${val}">📌 ${key}: <strong>${val}</strong></span>
+          `;
+          notesList.appendChild(item);
+        });
+      }
+    } catch (e) {
+      console.warn("Failed to load memory facts list:", e);
+    }
+  }
+
+  // ── Load Server Status and ModelDropdown on Page Startup ───────────────────
+  async function loadSystemStatus() {
+    try {
+      const res = await fetch("/api/status");
+      if (res.ok) {
+        const data = await res.json();
+        if (data.model && modelSelect) {
+          modelSelect.value = data.model;
+        }
+      }
+    } catch (e) {
+      console.warn("Failed to retrieve startup diagnostics:", e);
+    } finally {
+      updateUIState("idle");
+    }
+  }
+
   // ── Helper: Add message to conversation display ───────────────────────────
   function addMessage(text, type) {
     const messageElement = document.createElement("div");
@@ -386,7 +526,8 @@ window.onload = () => {
     return messageElement;
   }
 
-  // Mark the UI as ready and print greeting
-  statusText.innerText = "Ready";
+  // Startup sequence
+  loadSystemStatus();
+  loadMemoryList();
   addMessage(getGreeting(), "ai");
 };

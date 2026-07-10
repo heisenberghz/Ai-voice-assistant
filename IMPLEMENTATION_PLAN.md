@@ -32,16 +32,16 @@
 - [x] Test tag reliability with gemma3:1b — switch model if needed
 
 ## Phase 4 — Full UI Redesign
-- [ ] Design new HTML structure (header, split layout, chat area, sidebar)
-- [ ] Build particle/grid background animation → `public/js/particles.js`
-- [ ] Style chat area with glassmorphism (frosted glass, blur, border glow)
-- [ ] Style sidebar (status, reminders, notes, quick actions sections)
-- [ ] Add text input bar with mic button and send button
-- [ ] Add toast notification system → `public/js/toast.js`
-- [ ] Add status indicator states (Idle/Listening/Thinking/Speaking/Acting)
-- [ ] Add confirmation modal for PC commands (Allow/Deny)
-- [ ] Make layout responsive (collapse sidebar on mobile)
-- [ ] Apply Iron Man HUD typography (Orbitron, Space Mono, Inter)
+- [x] Design new HTML structure (header, split layout, chat area, sidebar)
+- [x] Build particle/grid background animation → `public/js/particles.js`
+- [x] Style chat area with glassmorphism (frosted glass, blur, border glow)
+- [x] Style sidebar (status, reminders, notes, quick actions sections)
+- [x] Add text input bar with mic button and send button
+- [x] Add toast notification system → `public/js/toast.js`
+- [x] Add status indicator states (Idle/Listening/Thinking/Speaking/Acting)
+- [x] Add confirmation modal for PC commands (Allow/Deny)
+- [x] Make layout responsive (collapse sidebar on mobile)
+- [x] Apply Iron Man HUD typography (Orbitron, Space Mono, Inter)
 
 ## Phase 5 — PC Controls
 - [ ] Add system prompt instruction for `[ACTION: type | target]` tag

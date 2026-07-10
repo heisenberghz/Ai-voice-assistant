@@ -78,6 +78,31 @@ const server = http.createServer(async (req, res) => {
     }));
   }
 
+  // ── Route: Get Remembered Facts ───────────
+  if (reqMethod === "GET" && reqUrl === "/api/memory") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify(memory.getFacts()));
+  }
+
+  // ── Route: Change Active Core Model ────────
+  if (reqMethod === "POST" && reqUrl === "/api/model") {
+    let body = "";
+    req.on("data", (chunk) => { body += chunk; });
+    req.on("end", () => {
+      try {
+        const parsed = JSON.parse(body);
+        if (parsed.model) {
+          ollama.setModel(parsed.model);
+          res.writeHead(200, { "Content-Type": "application/json" });
+          return res.end(JSON.stringify({ success: true, model: ollama.getModel() }));
+        }
+      } catch (err) {}
+      res.writeHead(400, { "Content-Type": "text/plain" });
+      res.end("Bad Request");
+    });
+    return;
+  }
+
   // ── Route: Handle AI Request ──────────────
   if (reqMethod === "POST" && reqUrl === "/ask") {
     let body = "";
