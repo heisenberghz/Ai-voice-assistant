@@ -36,29 +36,36 @@ function buildSystemPrompt() {
   const facts = memory.getFacts();
   let factsContext = "";
   if (Object.keys(facts).length > 0) {
-    factsContext = "\nInformation you remember about the user:\n" + 
-      Object.entries(facts).map(([key, val]) => `- ${key}: ${val}`).join("\n");
+    factsContext = Object.entries(facts).map(([key, val]) => `- ${key}: ${val}`).join("\n");
   }
 
   // Load recent session summaries
   const summaries = memory.getRecentSummaries(5);
   let summariesContext = "";
   if (summaries.length > 0) {
-    summariesContext = "\nBrief summaries of past conversations:\n" + 
-      summaries.map(s => `- ${s.text}`).join("\n");
+    summariesContext = summaries.map(s => `- ${s.text}`).join("\n");
   }
 
-  return [
+  const promptSections = [
     "You are JARVIS, Tony Stark's sophisticated AI assistant. Be concise, intelligent, and slightly witty.",
-    `The current date and time is ${dateStr}, ${timeStr}.`,
-    factsContext,
-    summariesContext,
-    "\nMEMORY GUIDELINES:",
-    "If the user shares NEW personal details (e.g. name, age, likes/dislikes) or tells you to remember something NEW, you MUST output a [REMEMBER: key | value] tag at the very end of your response.",
-    "Do NOT output a [REMEMBER: key | value] tag if you are just answering a question using the 'Information you remember about the user' list above.",
-    "Example: 'Of course, sir. I have noted that. [REMEMBER: user_name | Tony]'",
-    "Keep key lowercase with underscores."
-  ].join(" ").trim();
+    `Current date and time: ${dateStr}, ${timeStr}.`
+  ];
+
+  if (factsContext) {
+    promptSections.push(`\nUser Details:\n${factsContext}`);
+  }
+
+  if (summariesContext) {
+    promptSections.push(`\nPrevious Sessions:\n${summariesContext}`);
+  }
+
+  // Extremely brief, direct instruction to prevent attention-leak
+  promptSections.push(
+    "\nInstructions:",
+    "- If the user tells you new info about themselves (e.g. name, age, likes), append a memory tag at the end: [REMEMBER: key | value]"
+  );
+
+  return promptSections.join("\n").trim();
 }
 
 /**

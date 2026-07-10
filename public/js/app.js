@@ -179,22 +179,10 @@ window.onload = () => {
         boundaryLen = 1;
       }
 
-      // If no sentence boundary, check if buffer is getting long and split at a clause boundary
-      if (boundaryIdx === -1 && speechBuffer.length > 60) {
-        const nextComma = speechBuffer.indexOf(",");
-        const nextSemicolon = speechBuffer.indexOf(";");
-        const nextColon = speechBuffer.indexOf(":");
-        const clauseIndices = [nextComma, nextSemicolon, nextColon].filter(idx => idx >= 0);
-        if (clauseIndices.length > 0) {
-          boundaryIdx = Math.min(...clauseIndices);
-          boundaryLen = 1;
-        }
-      }
-
-      // If still no boundary but buffer is extremely long, split at the last space before 90 characters
-      if (boundaryIdx === -1 && speechBuffer.length > 90) {
-        const lastSpace = speechBuffer.lastIndexOf(" ", 90);
-        if (lastSpace > 20) {
+      // Fallback: ONLY split on space if the buffer has grown very long without punctuation
+      if (boundaryIdx === -1 && speechBuffer.length > 110) {
+        const lastSpace = speechBuffer.lastIndexOf(" ", 110);
+        if (lastSpace > 30) {
           boundaryIdx = lastSpace;
           boundaryLen = 1;
         }
