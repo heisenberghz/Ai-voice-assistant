@@ -84,7 +84,7 @@ async function callOllamaStream(messages, res) {
       ],
       stream: true,
       options: {
-        num_predict: 100,
+        num_predict: 500, // Safe maximum limit preventing cutoff
         temperature: 0.6,
       },
     }),
@@ -107,13 +107,18 @@ async function callOllamaStream(messages, res) {
   const reader = ollamaRes.body.getReader();
   const decoder = new TextDecoder();
   let fullReply = "";
+  let lineBuffer = "";
 
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
 
     const chunk = decoder.decode(value, { stream: true });
-    const lines = chunk.split("\n");
+    lineBuffer += chunk;
+
+    const lines = lineBuffer.split("\n");
+    // Preserve the final partial line (if any) in the buffer
+    lineBuffer = lines.pop();
 
     for (const line of lines) {
       if (!line.trim()) continue;
@@ -124,9 +129,22 @@ async function callOllamaStream(messages, res) {
           fullReply += text;
           res.write(text);
         }
-      } catch {
-        // Ignore incomplete JSON chunks from the stream
+      } catch (err) {
+        console.error("⚠️ Failed to parse incomplete stream line:", err.message);
       }
+    }
+  }
+
+  // Parse remaining lineBuffer chunk if present
+  if (lineBuffer.trim()) {
+    try {
+      const parsed = JSON.parse(lineBuffer);
+      if (parsed.message?.content) {
+        fullReply += parsed.message.content;
+        res.write(parsed.message.content);
+      }
+    } catch {
+      // Safely ignore trailing incomplete packet
     }
   }
 
