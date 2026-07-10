@@ -80,23 +80,32 @@ window.onload = () => {
   loadVoices();
   speechSynthesis.onvoiceschanged = loadVoices;
 
-  // Selects local/offline English voices to avoid network/API delay stutters
+  // Selects local/offline English female voices to avoid network/API delay stutters
   function getBestVoice() {
     const allVoices = speechSynthesis.getVoices();
     const englishLocal = allVoices.filter(v => v.lang.startsWith("en") && v.localService);
     if (englishLocal.length > 0) {
-      // Prioritize Microsoft David on Windows (natural male tone)
-      const david = englishLocal.find(v => v.name.toLowerCase().includes("david"));
-      if (david) return david;
+      // Prioritize Microsoft Zira on Windows (natural female tone)
+      const zira = englishLocal.find(v => v.name.toLowerCase().includes("zira"));
+      if (zira) return zira;
       
-      // Fallback to any local male or natural sounding voice
-      const male = englishLocal.find(v => v.name.toLowerCase().includes("male") || v.name.toLowerCase().includes("natural"));
-      if (male) return male;
+      // Fallback to other local offline female voices if available (e.g. Helen, Hazel, Susan)
+      const femaleNames = ["helen", "hazel", "susan", "female", "natural"];
+      for (const name of femaleNames) {
+        const found = englishLocal.find(v => v.name.toLowerCase().includes(name));
+        if (found) return found;
+      }
       
       return englishLocal[0];
     }
+    
+    // Remote/online fallback prioritizing Zira if available
     const english = allVoices.filter(v => v.lang.startsWith("en"));
-    if (english.length > 0) return english[0];
+    if (english.length > 0) {
+      const ziraFallback = english.find(v => v.name.toLowerCase().includes("zira"));
+      if (ziraFallback) return ziraFallback;
+      return english[0];
+    }
     return allVoices[0] || null;
   }
 
