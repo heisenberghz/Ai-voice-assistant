@@ -49,12 +49,15 @@
     const centerX = width / 2;
     const centerY = height / 2;
 
-    // Use a soft, premium desaturated ice-white alpha color for coordinates
-    ctx.strokeStyle = "rgba(226, 232, 240, 0.025)";
-    ctx.lineWidth = 1;
+    const mainGridSize = 45;
+    const subGridSize = 15; // 3 subdivisions per grid block
 
     // Horizontal grid lines
-    for (let y = 0; y < height; y += gridSize) {
+    for (let y = 0; y < height; y += subGridSize) {
+      const isPrimary = (y % mainGridSize === 0);
+      ctx.strokeStyle = isPrimary ? "rgba(226, 232, 240, 0.075)" : "rgba(226, 232, 240, 0.018)";
+      ctx.lineWidth = isPrimary ? 1.0 : 0.5;
+
       ctx.beginPath();
       for (let x = 0; x <= width; x += step) {
         const p = warp(x, y, centerX, centerY, time);
@@ -65,7 +68,11 @@
     }
 
     // Vertical grid lines
-    for (let x = 0; x < width; x += gridSize) {
+    for (let x = 0; x < width; x += subGridSize) {
+      const isPrimary = (x % mainGridSize === 0);
+      ctx.strokeStyle = isPrimary ? "rgba(226, 232, 240, 0.075)" : "rgba(226, 232, 240, 0.018)";
+      ctx.lineWidth = isPrimary ? 1.0 : 0.5;
+
       ctx.beginPath();
       for (let y = 0; y <= height; y += step) {
         const p = warp(x, y, centerX, centerY, time);
